@@ -1,11 +1,12 @@
 <?php
 // process.php - terima upload, olah, simpan output
-set_time_limit(0); // tidak ada batas waktu eksekusi
-ini_set('memory_limit', '1024M'); // naikkan memori untuk file Excel besar
+set_time_limit(0);
+ini_set('memory_limit', '1024M');
 error_reporting(E_ALL);
 ini_set('display_errors', '1');
 
-// Agar output progres langsung ke browser (tidak tampak "hang")
+ob_start();
+
 if (function_exists('apache_setenv')) {
     @apache_setenv('no-gzip', '1');
 }
@@ -29,7 +30,27 @@ function fail($msg, $tmpDir = null) {
         foreach (glob($tmpDir . '/*') as $f) @unlink($f);
         @rmdir($tmpDir);
     }
-    header('Location: index.php?err=' . urlencode($msg));
+    ob_end_clean();
+    $escMsg = htmlspecialchars($msg);
+    ?>
+<!DOCTYPE html>
+<html lang="id">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Proses Gagal - Aplikasi Insentif</title>
+<style>* { box-sizing: border-box; } body { font-family: 'Segoe UI', Arial, sans-serif; background: #f2f6fc; color: #1f2d3d; margin: 0; padding: 0; } .wrap { max-width: 860px; margin: 0 auto; padding: 28px 18px 60px; } h1 { font-size: 24px; margin: 0 0 4px; color: #1976d2; } .sub { color: #5b6b7f; margin: 0 0 24px; font-size: 14px; } .card { background: #fff; border-radius: 12px; box-shadow: 0 4px 18px rgba(25,118,210,.10); padding: 24px; margin-bottom: 20px; } .card h2 { font-size: 16px; margin: 0 0 16px; color: #1976d2; border-bottom: 2px solid #e3ecf7; padding-bottom: 8px; } .alert { padding: 12px 16px; border-radius: 8px; margin-bottom: 18px; font-size: 14px; } .alert.bad { background: #fdecea; color: #b3261e; border: 1px solid #f5c6c2; } .btn { display: inline-block; background: #1976d2; color: #fff; border: none; padding: 12px 26px; border-radius: 8px; font-size: 15px; font-weight: 700; cursor: pointer; text-decoration: none; } .btn:hover { background: #1565c0; } .btn-outline { display: inline-block; background: transparent; color: #1976d2; border: 1px solid #1976d2; padding: 12px 26px; border-radius: 8px; font-size: 15px; font-weight: 700; cursor: pointer; text-decoration: none; margin-left: 10px; } .btn-outline:hover { background: #e8f2fd; }</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Proses Gagal</h1>
+<p class="sub">Terjadi kesalahan saat memproses data Sadix.</p>
+<div class="card">
+<div class="alert bad"><?= $escMsg ?></div>
+<a href="index.php" class="btn">Kembali ke Halaman Utama</a>
+<a href="javascript:history.back()" class="btn-outline">Coba Lagi</a>
+</div>
+</div>
+</body>
+</html>
+    <?php
     exit;
 }
 
@@ -47,7 +68,113 @@ $sadix = $_FILES['sadix'];
 $sadixExt = strtolower(pathinfo($sadix['name'], PATHINFO_EXTENSION)) ?: 'xls';
 $sadixPath = $tmpDir . '/sadix.' . $sadixExt;
 move_uploaded_file($sadix['tmp_name'], $sadixPath);
-echo "1. File SADIX di-upload: " . htmlspecialchars($sadix['name']) . "<br>\n";
+ob_end_clean();
+?>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+* { box-sizing: border-box; }
+body { font-family: 'Segoe UI', Arial, sans-serif; background: #f2f6fc; color: #1f2d3d; margin: 0; padding: 0; }
+.wrap { max-width: 860px; margin: 0 auto; padding: 28px 18px 60px; }
+h1 { font-size: 24px; margin: 0 0 4px; color: #1976d2; }
+.sub { color: #5b6b7f; margin: 0 0 24px; font-size: 14px; }
+.card { background: #fff; border-radius: 12px; box-shadow: 0 4px 18px rgba(25,118,210,.10); padding: 24px; margin-bottom: 20px; }
+.card h2 { font-size: 16px; margin: 0 0 16px; color: #1976d2; border-bottom: 2px solid #e3ecf7; padding-bottom: 8px; }
+.progress-wrap { margin-bottom: 24px; }
+.progress-label { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; color: #5b6b7f; margin-bottom: 6px; }
+.progress-bar { height: 8px; background: #e3ecf7; border-radius: 4px; overflow: hidden; }
+.progress-fill { height: 100%; background: #1976d2; width: 0%; transition: width 0.4s ease; }
+.steps { display: flex; flex-direction: column; gap: 12px; }
+.step { display: flex; align-items: flex-start; gap: 14px; padding: 16px; border-radius: 10px; border: 1px solid #eef2f7; background: #fbfdff; transition: all 0.3s ease; }
+.step.processing { border-color: #1976d2; background: #e8f2fd; }
+.step.completed { border-color: #2e7d32; background: #e8f5e9; }
+.step.error { border-color: #b3261e; background: #fdecea; }
+.step-number { flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; color: #fff; background: #90b4e0; }
+.step.processing .step-number { background: #1976d2; }
+.step.completed .step-number { background: #2e7d32; }
+.step.error .step-number { background: #b3261e; }
+.step-content h3 { margin: 0 0 4px; font-size: 15px; color: #1f2d3d; }
+.step.processing h3 { color: #1565c0; }
+.step.completed h3 { color: #1e7e34; }
+.step.error h3 { color: #b3261e; }
+.step-detail { font-size: 13px; color: #5b6b7f; margin: 0; line-height: 1.5; }
+.step.processing .step-detail { color: #1565c0; }
+.step.completed .step-detail { color: #1e7e34; }
+.step.error .step-detail { color: #b3261e; }
+.spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid #ffffff; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; margin-right: 8px; vertical-align: middle; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.success-card { border: 2px solid #2e7d32; background: #e8f5e9; }
+.success-icon { font-size: 48px; margin-bottom: 16px; }
+.success-title { font-size: 20px; font-weight: 700; color: #1e7e34; margin: 0 0 8px; }
+.success-summary { font-size: 14px; color: #1f2d3d; background: #fff; padding: 16px; border-radius: 8px; margin: 16px 0; border-left: 4px solid #2e7d32; }
+.btn { display: inline-block; background: #1976d2; color: #fff; border: none; padding: 12px 26px; border-radius: 8px; font-size: 15px; font-weight: 700; cursor: pointer; text-decoration: none; margin-right: 10px; }
+.btn:hover { background: #1565c0; }
+.btn-success { background: #2e7d32; }
+.btn-success:hover { background: #1b5e20; }
+.btn-outline { display: inline-block; background: transparent; color: #1976d2; border: 1px solid #1976d2; padding: 12px 26px; border-radius: 8px; font-size: 15px; font-weight: 700; cursor: pointer; text-decoration: none; }
+.btn-outline:hover { background: #e8f2fd; }
+.file-info { font-size: 13px; color: #5b6b7f; margin-top: 8px; background: #f8fbff; padding: 12px; border-radius: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Proses Data Sadix</h1>
+<p class="sub">Mohon tunggu, data sedang diproses...</p>
+<title>Proses Data - Aplikasi Insentif</title>
+<div class="progress-wrap">
+<div class="progress-label"><span id="progLabel">Memulai...</span><span id="progPct">0%</span></div>
+<div class="progress-bar"><div class="progress-fill" id="progFill"></div></div>
+</div>
+<div class="card">
+<h2>Langkah Proses</h2>
+<div class="steps">
+<div class="step processing" id="step1">
+<div class="step-number">1</div>
+<div class="step-content"><h3><span class="spinner"></span>Upload File SADIX</h3><p class="step-detail" id="step1Detail">Menerima file upload...</p></div>
+</div>
+<div class="step" id="step2">
+<div class="step-number">2</div>
+<div class="step-content"><h3>Membaca File SADIX</h3><p class="step-detail" id="step2Detail">Menunggu...</p></div>
+</div>
+<div class="step" id="step2b">
+<div class="step-number">2b</div>
+<div class="step-content"><h3>Membaca File Absen</h3><p class="step-detail" id="step2bDetail">Menunggu...</p></div>
+</div>
+<div class="step" id="step3">
+<div class="step-number">3</div>
+<div class="step-content"><h3>Membangun File Output</h3><p class="step-detail" id="step3Detail">Menunggu...</p></div>
+</div>
+</div>
+</div>
+<div class="file-info" id="fileInfo"><strong>File:</strong> <?= htmlspecialchars($sadix['name']) ?> &nbsp;|&nbsp; <strong>Mode:</strong> <?= htmlspecialchars($mode) ?> &nbsp;|&nbsp; <strong>Bulan:</strong> <?= htmlspecialchars((string)$bulanInsentif) ?></div>
+</div>
+<script>
+function updateStep(stepId, status, detailHtml) {
+  const el = document.getElementById(stepId);
+  if (!el) return;
+  el.className = 'step ' + status;
+  const detail = el.querySelector('.step-detail');
+  if (detail && detailHtml !== undefined) detail.innerHTML = detailHtml;
+}
+function updateProgress(pct, label) {
+  const fill = document.getElementById('progFill');
+  const pctEl = document.getElementById('progPct');
+  const lblEl = document.getElementById('progLabel');
+  if (fill) fill.style.width = pct + '%';
+  if (pctEl) pctEl.textContent = pct + '%';
+  if (lblEl && label) lblEl.textContent = label;
+}
+</script>
+<?php
+flush();
+echo "<script>updateProgress(10, 'Upload file...');</script>\n";
+flush();
+
+$step1Msg = 'File <strong>' . htmlspecialchars($sadix['name']) . '</strong> diterima, ukuran: ' . number_format($sadix['size']) . ' bytes';
+echo "<script>updateStep('step1', 'processing', '" . addslashes($step1Msg) . "');</script>\n";
 flush();
 
 $salesNotePath = null;
@@ -57,103 +184,20 @@ if (isset($_FILES['salesnote']) && $_FILES['salesnote']['error'] === UPLOAD_ERR_
     move_uploaded_file($_FILES['salesnote']['tmp_name'], $salesNotePath);
 }
 
+echo "<script>updateProgress(25, 'Membaca file SADIX...');</script>\n";
+flush();
+
+echo "<script>updateStep('step1', 'completed', 'File SADIX berhasil di-upload');</script>\n";
+echo "<script>updateStep('step2', 'processing', 'Sedang membaca dan memparsing data...');</script>\n";
+flush();
 try {
-    echo "2. Membaca file SADIX...<br>\n";
-    flush();
     $sadixRows = parseSadix($sadixPath);
-    echo "   -> Selesai baca, " . count($sadixRows) . " baris.<br>\n";
+    $step2Msg = 'Selesai baca, <strong>' . count($sadixRows) . '</strong> baris data';
+    echo "<script>updateStep('step2', 'completed', '" . addslashes($step2Msg) . "');</script>\n";
     flush();
 } catch (Throwable $e) {
+    $errMsg = 'Error: ' . addslashes($e->getMessage());
+    echo "<script>updateStep('step2', 'error', '" . $errMsg . "');</script>\n";
+    flush();
     fail('Error baca file sadix: ' . $e->getMessage(), $tmpDir);
 }
-
-// Deteksi bulan dari Sadix untuk penamaan: INSENTIF NON FDR DATA (BULAN) / INSENTIF FDR DATA (BULAN)
-$dataPreview = [];
-for ($i = 5; $i < count($sadixRows); $i++) {
-    if (!empty($sadixRows[$i][0])) {
-        $dataPreview[] = $sadixRows[$i];
-        if (count($dataPreview) >= 5) break;
-    }
-}
-$period = detectPeriodInfo($sadixRows, $dataPreview);
-$divPrefix = $mode === 'FDR' ? 'INSENTIF FDR DATA ' : 'INSENTIF NON FDR DATA ';
-$outName = $divPrefix . $period['monthUpper'] . '.xlsx';
-$outPath = $outDir . '/' . $outName;
-
-// Parse file absen (opsional) - cari sheet yang cocok dengan periode output
-$absenPath = null;
-$absenData = null;
-if (isset($_FILES['absen']) && $_FILES['absen']['error'] === UPLOAD_ERR_OK && !empty($_FILES['absen']['tmp_name'])) {
-    echo "2b. Membaca file absen...<br>\n";
-    flush();
-    $abExt = strtolower(pathinfo($_FILES['absen']['name'], PATHINFO_EXTENSION)) ?: 'xlsx';
-    $absenPath = $tmpDir . '/absen.' . $abExt;
-    move_uploaded_file($_FILES['absen']['tmp_name'], $absenPath);
-    try {
-        require_once __DIR__ . '/vendor/autoload.php';
-        $abss = \PhpOffice\PhpSpreadsheet\IOFactory::load($absenPath);
-        $shortMonth = monthTitleToShort($period['monthTitle']);
-        $targetSheet = $shortMonth . ' ' . $period['year'];
-        foreach ($abss->getAllSheets() as $sheet) {
-            if ($sheet->getTitle() === $targetSheet) {
-                $rows = [];
-                $no = 1;
-                foreach ($sheet->getRowIterator() as $row) {
-                    $rowIdx = $row->getRowIndex();
-                    if ($rowIdx < 7) continue;
-                    $cVal = $sheet->getCell('C' . $rowIdx)->getValue();
-                    if ($cVal === null || $cVal === '') continue;
-                    $rows[] = [
-                        'no' => $no++,
-                        'nama' => $cVal,
-                        'cuti' => $sheet->getCell('D' . $rowIdx)->getValue(),
-                        'sakit' => $sheet->getCell('E' . $rowIdx)->getValue(),
-                        'keterangan' => $sheet->getCell('F' . $rowIdx)->getValue(),
-                    ];
-                }
-                $absenData = $rows;
-                echo "   -> Ditemukan sheet \"$targetSheet\", " . count($rows) . " data absen.<br>\n";
-                flush();
-                break;
-            }
-        }
-        if ($absenData === null) {
-            echo "   -> Sheet \"$targetSheet\" tidak ditemukan di file absen.<br>\n";
-            flush();
-        }
-    } catch (Throwable $e) {
-        // absen opsional, tidak gagalkan proses
-        echo "   -> Gagal baca absen: " . htmlspecialchars($e->getMessage()) . "<br>\n";
-        flush();
-    }
-}
-
-// build output
-try {
-    echo "3. Membangun file output...<br>\n";
-    flush();
-    $stats = buildOutput($sadixRows, $salesNotePath, $outPath, $mode, $bulanInsentif, $period, $absenData);
-    echo "   -> File output tersimpan.<br>\n";
-    flush();
-} catch (Throwable $e) {
-    fail('Error olah: ' . $e->getMessage(), $tmpDir);
-}
-
-// bersihkan temp
-@unlink($sadixPath);
-if ($salesNotePath) @unlink($salesNotePath);
-if ($absenPath) @unlink($absenPath);
-@rmdir($tmpDir);
-
-$bulanSadixLabel = isset($stats['bulanSadixUpper']) ? $stats['bulanSadixUpper'] : $period['monthUpper'];
-$summary = sprintf(
-    'Berhasil! "%s" siap di-download (SADIX: %s, Data: %d baris, Check Out < 16:00: %d, Not Visit: %d, Durasi < 8 Menit: %d).',
-    $outName,
-    $bulanSadixLabel,
-    $stats['sheet1Rows'],
-    $stats['totalCheckOut'],
-    $stats['notVisitCount'],
-    $stats['durasiCount']
-);
-header('Location: index.php?msg=' . urlencode($summary));
-exit;
